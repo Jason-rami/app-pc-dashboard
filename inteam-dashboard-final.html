@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>InTEAM Health Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    /* Design Tokens */
+    :root {
+      --maxw: 1280px;
+      --gutter: 24px;
+      --ink: #0C1117;
+      --panel: rgba(22, 28, 36, 0.7);
+      --line: #22303e;
+      --txt: #EAF1F7;
+      --muted: #8EA2B2;
+      --blue: #4E8DFF;
+      --emerald: #3FE0A0;
+      --warn: #F7B84E;
+      --crit: #F04E4E;
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
+      font-size: 15px;
+      line-height: 1.6;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { 
+      height: 100vh;
+      overflow: hidden;
+      margin: 0;
+      padding: 0;
+      background: var(--ink);
+      color: var(--txt);
+    }
+
+    .app-shell {
+      height: 100vh;
+      display: grid;
+      grid-template-columns: 260px 1fr;
+    }
+
+    .side-nav {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      background: #0F1621;
+      border-right: 1px solid var(--line);
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      padding: 24px 16px;
+    }
+
+    .brand-mark {
+      color: var(--blue);
+      margin-bottom: 32px;
+      padding-left: 8px;
+    }
+
+    .nav-tabs {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .tab {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      text-align: left;
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .tab:hover {
+      background: rgba(78, 141, 255, 0.1);
+      color: var(--txt);
+    }
+
+    .tab.active {
+      background: rgba(78, 141, 255, 0.15);
+      color: var(--blue);
+      box-shadow: inset 0 0 0 1px rgba(78, 141, 255, 0.3);
+    }
+
+    .main-col {
+      height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 12px 20px;
+      backdrop-filter: blur(12px);
+      background: rgba(14, 19, 26, 0.85);
+      border-bottom: 1px solid var(--line);
+      flex-wrap: wrap;
+    }
+
+    .brand { font-size: 16px; font-weight: 600; letter-spacing: -0.02em; }
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--emerald);
+      font-size: 13px;
+      font-weight: 500;
+      margin-left: auto;
+    }
+
+    .pulse {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald);
+      animation: pulse 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.6; transform: scale(1.2); }
+    }
+
+    .patient {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--blue), var(--emerald));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 600;
+      font-size: 13px;
+      color: #0b1220;
+    }
+
+    .meta { display: flex; flex-direction: column; gap: 2px; }
+    .meta strong { font-size: 14px; font-weight: 600; }
+    .meta small { font-size: 12px; color: var(--muted); }
+
+    .btn {
+      padding: 10px 18px;
+      border: none;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .btn.primary {
+      background: var(--blue);
+      color: #0b1220;
+    }
+
+    .btn.primary:hover {
+      background: #5a96ff;
+      box-shadow: 0 4px 12px rgba(78, 141, 255, 0.3);
+    }
+
+    .content {
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 24px 0 48px;
+      scroll-snap-type: y proximity;
+    }
+
+    .container {
+      width: min(var(--maxw), calc(100% - 2 * var(--gutter)));
+      margin-inline: auto;
+    }
+
+    .section {
+      scroll-snap-align: start;
+      margin-block: 24px;
+    }
+
+    .section:last-child { margin-bottom: 0; }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 20px;
+      backdrop-filter: blur(8px);
+    }
+
+    .readiness-ring {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 180px;
+      height: 180px;
+      margin: 0 auto 24px;
+    }
+
+    .ring-circle {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background: conic-gradient(var(--emerald) 0% 82%, rgba(63, 224, 160, 0.1) 82% 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ring-inner {
+      width: 140px;
+      height: 140px;
+      border-radius: 50%;
+      background: var(--ink);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ring-score {
+      font-size: 42px;
+      font-weight: 700;
+      color: var(--emerald);
+    }
+
+    .ring-label {
+      font-size: 12px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .ai-summary {
+      background: linear-gradient(135deg, rgba(78, 141, 255, 0.1), rgba(63, 224, 160, 0.1));
+      border: 1px solid rgba(78, 141, 255, 0.3);
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+
+    .ai-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .ai-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: var(--blue);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+
+    .ai-title { font-size: 16px; font-weight: 600; }
+    .card-subtitle { font-size: 13px; color: var(--muted); margin-top: 4px; }
+    .ai-text { line-height: 1.7; }
+
+    .vitals-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+
+    .vital-card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 20px;
+    }
+
+    .vital-header {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .vital-label {
+      font-size: 13px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .tooltip-trigger {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: help;
+    }
+
+    .vital-value {
+      font-size: 32px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .vital-unit {
+      font-size: 14px;
+      color: var(--muted);
+      margin-left: 4px;
+    }
+
+    .vital-status {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .vital-status.normal {
+      background: rgba(63, 224, 160, 0.15);
+      color: var(--emerald);
+    }
+
+    .vital-status.warning {
+      background: rgba(247, 184, 78, 0.15);
+      color: var(--warn);
+    }
+
+    .footer {
+      padding: 16px 20px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+    }
+
+    .view-toggle {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 30;
+      display: flex;
+      gap: 8px;
+    }
+
+    .pill {
+      padding: 10px 16px;
+      border-radius: 14px;
+      background: rgba(18, 34, 51, 0.8);
+      color: #cfe;
+      border: 1px solid var(--line);
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      transition: all 0.2s ease;
+      backdrop-filter: blur(8px);
+    }
+
+    .pill:hover {
+      background: rgba(18, 34, 51, 1);
+      border-color: var(--blue);
+    }
+
+    .pill.active {
+      background: var(--blue);
+      color: #0b1220;
+      border-color: var(--blue);
+    }
+
+    @media (max-width: 1024px) {
+      .app-shell { grid-template-columns: 220px 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="side-nav">
+      <div class="brand-mark">
+        <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+          <circle cx="16" cy="16" r="14" stroke="currentColor" stroke-width="2"/>
+          <path d="M16 8v16M12 12l4-4 4 4M12 20l4 4 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <nav class="nav-tabs">
+        <button class="tab active" data-route="overview">
+          <span style="font-size: 18px; opacity: 0.8;">◉</span>
+          <span>Overview</span>
+        </button>
+        <button class="tab" data-route="vitals">
+          <span style="font-size: 18px; opacity: 0.8;">〰</span>
+          <span>Vitals & Trends</span>
+        </button>
+        <button class="tab" data-route="alerts">
+          <span style="font-size: 18px; opacity: 0.8;">⚠</span>
+          <span>AI Alerts</span>
+        </button>
+        <button class="tab" data-route="doctor">
+          <span style="font-size: 18px; opacity: 0.8;">⚕</span>
+          <span>Doctor Connect</span>
+        </button>
+        <button class="tab" data-route="history">
+          <span style="font-size: 18px; opacity: 0.8;">◷</span>
+          <span>History & Reports</span>
+        </button>
+        <button class="tab" data-route="settings">
+          <span style="font-size: 18px; opacity: 0.8;">⚙</span>
+          <span>Settings</span>
+        </button>
+      </nav>
+    </aside>
+
+    <div class="main-col">
+      <header class="topbar">
+        <div class="brand">InTEAM Health</div>
+        <div class="status">
+          <span class="pulse"></span>
+          Live Sync Active
+        </div>
+        <div class="patient">
+          <span class="avatar">JD</span>
+          <div class="meta">
+            <strong>John Davies</strong>
+            <small>58 years • Type 2 Diabetes</small>
+          </div>
+        </div>
+        <button class="btn primary">Share Report</button>
+      </header>
+
+      <main class="content" id="content">
+        <div class="container" id="app-container">
+          <!-- Content loads here -->
+        </div>
+      </main>
+
+      <footer class="footer">
+        © 2025 InTEAM Health • Secure Medical Data Platform
+      </footer>
+
+      <div class="view-toggle">
+        <button class="pill active">Patient View</button>
+        <button class="pill">Doctor View</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const routes = {
+      overview: renderOverview,
+      vitals: renderVitals,
+      alerts: renderAlerts,
+      doctor: renderDoctor,
+      history: renderHistory,
+      settings: renderSettings
+    };
+
+    // Navigation
+    document.querySelectorAll('.tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        const route = tab.dataset.route;
+        navigateTo(route);
+      });
+    });
+
+    function navigateTo(route) {
+      if (!routes[route]) return;
+      
+      // Update active tab
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelector(`.tab[data-route="${route}"]`).classList.add('active');
+      
+      // Render route
+      routes[route]();
+      
+      // Scroll to top
+      document.getElementById('content').scrollTop = 0;
+    }
+
+    function renderOverview() {
+      const container = document.getElementById('app-container');
+      container.innerHTML = `
+        <div class="section">
+          <div class="readiness-ring">
+            <div class="ring-circle">
+              <div class="ring-inner">
+                <div class="ring-score">82</div>
+                <div class="ring-label">Readiness</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="ai-summary">
+            <div class="ai-header">
+              <div class="ai-icon">✦</div>
+              <div>
+                <div class="ai-title">AI Health Agent Summary</div>
+                <div class="card-subtitle">Updated 2 minutes ago</div>
+              </div>
+            </div>
+            <div class="ai-text">
+              John's vitals remain stable within target ranges. Heart rate variability shows improved recovery compared to last week, suggesting better stress management. Blood oxygen levels are consistently optimal. Blood pressure trending slightly elevated in evenings—recommend reviewing evening medication timing with care team.
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <h2 style="font-size: 20px; font-weight: 600; margin-bottom: 16px;">Current Vitals</h2>
+          <div class="vitals-grid">
+            <div class="vital-card">
+              <div class="vital-header">
+                <span class="vital-label">Heart Rate</span>
+                <span class="tooltip-trigger" title="Stress/recovery balance">?</span>
+              </div>
+              <div>
+                <span class="vital-value">68<span class="vital-unit">bpm</span></span>
+              </div>
+              <div class="vital-status normal">Normal</div>
+            </div>
+
+            <div class="vital-card">
+              <div class="vital-header">
+                <span class="vital-label">SpO₂</span>
+                <span class="tooltip-trigger" title="Blood oxygen; <92% can indicate respiratory issues">?</span>
+              </div>
+              <div>
+                <span class="vital-value">98<span class="vital-unit">%</span></span>
+              </div>
+              <div class="vital-status normal">Normal</div>
+            </div>
+
+            <div class="vital-card">
+              <div class="vital-header">
+                <span class="vital-label">Blood Pressure</span>
+                <span class="tooltip-trigger" title="Arterial pressure; consistent elevation increases risk">?</span>
+              </div>
+              <div>
+                <span class="vital-value">138/86<span class="vital-unit">mmHg</span></span>
+              </div>
+              <div class="vital-status warning">Watch</div>
+            </div>
+
+            <div class="vital-card">
+              <div class="vital-header">
+                <span class="vital-label">Temperature</span>
+                <span class="tooltip-trigger" title="Trend deviations can flag infection">?</span>
+              </div>
+              <div>
+                <span class="vital-value">37.1<span class="vital-unit">°C</span></span>
+              </div>
+              <div class="vital-status normal">Normal</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderVitals() {
+      const container = document.getElementById('app-container');
+      container.innerHTML = `
+        <div class="section">
+          <h2 style="font-size: 22px; font-weight: 600; margin-bottom: 20px;">Vitals & Trends</h2>
+          
+          <div style="display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px;">
+            <div style="display: flex; gap: 4px; background: rgba(12, 17, 23, 0.4); padding: 4px; border-radius: 10px; border: 1px solid var(--line);">
+              <button style="padding: 8px 14px; border: none; background: var(--blue); color: #0b1220; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500;">24h</button>
+              <button style="padding: 8px 14px; border: none; background: transparent; color: var(--muted); border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500;">7d</button>
+              <button style="padding: 8px 14px; border: none; background: transparent; color: var(--muted); border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500;">30d</button>
+            </div>
+            
+            <div style="display: flex; gap: 4px; background: rgba(12, 17, 23, 0.4); padding: 4px; border-radius: 10px; border: 1px solid var(--line);">
+              <button style="padding: 8px 14px; border: none; background: var(--blue); color: #0b1220; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500;">Watch</button>
+              <button style="padding: 8px 14px; border: none; background: transparent; color: var(--muted); border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500;">Ring</button>
+              <button style="padding: 8px 14px; border: none; background: transparent; color: var(--muted); border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500;">Ear Clip</button>
+            </div>
+
+            <div style="display: flex; gap: 4px; background: rgba(12, 17, 23, 0.4); padding: 4px; border-radius: 10px; border: 1px solid var(--line);">
+              <button style="padding: 8px 14px; border: none; background: transparent; color: var(--muted); border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500;">Compare to Baseline</button>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom: 24px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+              <div>
+                <div style="font-size: 16px; font-weight: 600;">Heart Rate Trends</div>
+                <div style="font-size: 13px; color: var(--muted); margin-top: 4px;">Last 24 hours</div>
+              </div>
+            </div>
+            <div style="height: 320px; width: 100%;">
+              <canvas id="hrChart"></canvas>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom: 24px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+              <div>
+                <div style="font-size: 16px; font-weight: 600;">Blood Oxygen (SpO₂)</div>
+                <div style="font-size: 13px; color: var(--muted); margin-top: 4px;">Last 24 hours</div>
+              </div>
+            </div>
+            <div style="height: 320px; width: 100%;">
+              <canvas id="spo2Chart"></canvas>
+            </div>
+          </div>
+
+          <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+              <div>
+                <div style="font-size: 16px; font-weight: 600;">Blood Pressure</div>
+                <div style="font-size: 13px; color: var(--muted); margin-top: 4px;">Last 24 hours</div>
+              </div>
+            </div>
+            <div style="height: 320px; width: 100%;">
+              <canvas id="bpChart"></canvas>
+            </div>
+          </div>
+        </div>
+      `;
+
+      // Generate realistic heart rate data (60-75 bpm with natural variation)
+      const hrData = Array.from({ length: 24 }, (_, i) => {
+        const baseHR = 68;
+        const timeOfDay = i;
+        let variation = 0;
+        
+        if (timeOfDay >= 6 && timeOfDay < 12) variation = 5; // Morning: slightly elevated
+        else if (timeOfDay >= 12 && timeOfDay < 18) variation = 8; // Afternoon: more active
+        else if (timeOfDay >= 18 && timeOfDay < 22) variation = 6; // Evening: moderate
+        else variation = -5; // Night: lower
+        
+        return baseHR + variation + (Math.random() * 4 - 2);
+      });
+
+      // Generate SpO₂ data (97-99%)
+      const spo2Data = Array.from({ length: 24 }, () => 97 + Math.random() * 2);
+
+      // Generate BP data (systolic: 130-145, diastolic: 82-90)
+      const bpSystolicData = Array.from({ length: 24 }, () => 135 + Math.random() * 8 - 4);
+      const bpDiastolicData = Array.from({ length: 24 }, () => 85 + Math.random() * 5 - 2.5);
+
+      const hours = Array.from({ length: 24 }, (_, i) => {
+        const hour = i;
+        return hour === 0 ? '12 AM' : hour < 12 ? `${hour} AM` : hour === 12 ? '12 PM' : `${hour - 12} PM`;
+      });
+
+      // Heart Rate Chart
+      new Chart(document.getElementById('hrChart'), {
+        type: 'line',
+        data: {
+          labels: hours,
+          datasets: [{
+            label: 'Heart Rate (bpm)',
+            data: hrData,
+            borderColor: '#3FE0A0',
+            backgroundColor: 'rgba(63, 224, 160, 0.1)',
+            tension: 0.4,
+            fill: true,
+            pointRadius: 3,
+            pointHoverRadius: 6,
+            borderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: 'rgba(12, 17, 23, 0.95)',
+              titleColor: '#EAF1F7',
+              bodyColor: '#8EA2B2',
+              borderColor: '#22303e',
+              borderWidth: 1,
+              padding: 12,
+              displayColors: false
+            }
+          },
+          scales: {
+            x: {
+              grid: { color: '#22303e', drawBorder: false },
+              ticks: { color: '#8EA2B2', maxRotation: 0 }
+            },
+            y: {
+              grid: { color: '#22303e', drawBorder: false },
+              ticks: { color: '#8EA2B2' },
+              min: 50,
+              max: 90
+            }
+          }
+        }
+      });
+
+      // SpO₂ Chart
+      new Chart(document.getElementById('spo2Chart'), {
+        type: 'line',
+        data: {
+          labels: hours,
+          datasets: [{
+            label: 'SpO₂ (%)',
+            data: spo2Data,
+            borderColor: '#4E8DFF',
+            backgroundColor: 'rgba(78, 141, 255, 0.1)',
+            tension: 0.4,
+            fill: true,
+            pointRadius: 3,
+            pointHoverRadius: 6,
+            borderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: 'rgba(12, 17, 23, 0.95)',
+              titleColor: '#EAF1F7',
+              bodyColor: '#8EA2B2',
+              borderColor: '#22303e',
+              borderWidth: 1,
+              padding: 12,
+              displayColors: false
+            }
+          },
+          scales: {
+            x: {
+              grid: { color: '#22303e', drawBorder: false },
+              ticks: { color: '#8EA2B2', maxRotation: 0 }
+            },
+            y: {
+              grid: { color: '#22303e', drawBorder: false },
+              ticks: { color: '#8EA2B2' },
+              min: 94,
+              max: 100
+            }
+          }
+        }
+      });
+
+      // Blood Pressure Chart
+      new Chart(document.getElementById('bpChart'), {
+        type: 'line',
+        data: {
+          labels: hours,
+          datasets: [
+            {
+              label: 'Systolic',
+              data: bpSystolicData,
+              borderColor: '#F7B84E',
+              backgroundColor: 'rgba(247, 184, 78, 0.1)',
+              tension: 0.4,
+              fill: false,
+              pointRadius: 3,
+              pointHoverRadius: 6,
+              borderWidth: 2
+            },
+            {
+              label: 'Diastolic',
+              data: bpDiastolicData,
+              borderColor: '#4E8DFF',
+              backgroundColor: 'rgba(78, 141, 255, 0.1)',
+              tension: 0.4,
+              fill: false,
+              pointRadius: 3,
+              pointHoverRadius: 6,
+              borderWidth: 2
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              display: true,
+              position: 'top',
+              labels: { color: '#8EA2B2', padding: 12, usePointStyle: true }
+            },
+            tooltip: {
+              backgroundColor: 'rgba(12, 17, 23, 0.95)',
+              titleColor: '#EAF1F7',
+              bodyColor: '#8EA2B2',
+              borderColor: '#22303e',
+              borderWidth: 1,
+              padding: 12
+            }
+          },
+          scales: {
+            x: {
+              grid: { color: '#22303e', drawBorder: false },
+              ticks: { color: '#8EA2B2', maxRotation: 0 }
+            },
+            y: {
+              grid: { color: '#22303e', drawBorder: false },
+              ticks: { color: '#8EA2B2' },
+              min: 70,
+              max: 160
+            }
+          }
+        }
+      });
+    }
+
+    function renderAlerts() {
+      const container = document.getElementById('app-container');
+      container.innerHTML = `
+        <div class="section">
+          <h2 style="font-size: 22px; font-weight: 600; margin-bottom: 20px;">AI Alerts</h2>
+          
+          <div style="display: flex; flex-direction: column; gap: 12px;">
+            <div style="background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; gap: 16px; align-items: flex-start;">
+              <div style="padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; background: rgba(240, 78, 78, 0.15); color: var(--crit); flex-shrink: 0;">Critical</div>
+              <div style="flex: 1;">
+                <div style="font-size: 14px; font-weight: 600; margin-bottom: 4px;">Blood Pressure Spike Detected</div>
+                <div style="font-size: 12px; color: var(--muted);">2 minutes ago • 11:34 PM</div>
+              </div>
+              <button style="padding: 8px 14px; border: 1px solid var(--line); background: transparent; color: var(--blue); border-radius: 8px; cursor: pointer; font-size: 13px;">Acknowledge</button>
+            </div>
+
+            <div style="background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; gap: 16px; align-items: flex-start;">
+              <div style="padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; background: rgba(247, 184, 78, 0.15); color: var(--warn); flex-shrink: 0;">Warning</div>
+              <div style="flex: 1;">
+                <div style="font-size: 14px; font-weight: 600; margin-bottom: 4px;">Elevated Heart Rate During Rest</div>
+                <div style="font-size: 12px; color: var(--muted);">1 hour ago • 10:45 PM</div>
+              </div>
+              <button style="padding: 8px 14px; border: 1px solid var(--line); background: transparent; color: var(--blue); border-radius: 8px; cursor: pointer; font-size: 13px;">Acknowledge</button>
+            </div>
+
+            <div style="background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; gap: 16px; align-items: flex-start;">
+              <div style="padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; background: rgba(78, 141, 255, 0.15); color: var(--blue); flex-shrink: 0;">Watch</div>
+              <div style="flex: 1;">
+                <div style="font-size: 14px; font-weight: 600; margin-bottom: 4px;">Sleep Quality Below Baseline</div>
+                <div style="font-size: 12px; color: var(--muted);">6 hours ago • 6:12 AM</div>
+              </div>
+              <button style="padding: 8px 14px; border: 1px solid var(--line); background: transparent; color: var(--blue); border-radius: 8px; cursor: pointer; font-size: 13px;">Acknowledge</button>
+            </div>
+
+            <div style="background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; gap: 16px; align-items: flex-start;">
+              <div style="padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; background: rgba(63, 224, 160, 0.15); color: var(--emerald); flex-shrink: 0;">Normal</div>
+              <div style="flex: 1;">
+                <div style="font-size: 14px; font-weight: 600; margin-bottom: 4px;">Morning Vitals Check Complete</div>
+                <div style="font-size: 12px; color: var(--muted);">8 hours ago • 8:00 AM</div>
+              </div>
+              <button style="padding: 8px 14px; border: 1px solid var(--line); background: transparent; color: var(--blue); border-radius: 8px; cursor: pointer; font-size: 13px;">Acknowledge</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDoctor() {
+      const container = document.getElementById('app-container');
+      container.innerHTML = `
+        <div class="section">
+          <h2 style="font-size: 22px; font-weight: 600; margin-bottom: 20px;">Doctor Connect</h2>
+          
+          <div style="display: grid; grid-template-columns: 280px 1fr; gap: 20px;">
+            <div class="card" style="max-height: 600px; overflow-y: auto;">
+              <h3 style="font-size: 14px; font-weight: 600; margin-bottom: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em;">Active Patients</h3>
+              <div style="padding: 12px; border-radius: 10px; background: rgba(78, 141, 255, 0.15); border: 1px solid rgba(78, 141, 255, 0.3); margin-bottom: 8px; cursor: pointer;">
+                <div style="font-size: 14px; font-weight: 600; margin-bottom: 4px;">John Davies</div>
+                <div style="font-size: 12px; color: var(--muted);">Type 2 Diabetes • 58y</div>
+              </div>
+              <div style="padding: 12px; border-radius: 10px; margin-bottom: 8px; cursor: pointer;">
+                <div style="font-size: 14px; font-weight: 600; margin-bottom: 4px;">Sarah Mitchell</div>
+                <div style="font-size: 12px; color: var(--muted);">Hypertension • 62y</div>
+              </div>
+              <div style="padding: 12px; border-radius: 10px; cursor: pointer;">
+                <div style="font-size: 14px; font-weight: 600; margin-bottom: 4px;">Michael Chen</div>
+                <div style="font-size: 12px; color: var(--muted);">Post-Surgery • 45y</div>
+              </div>
+            </div>
+
+            <div>
+              <div class="card">
+                <div style="font-size: 16px; font-weight: 600; margin-bottom: 16px;">Live Vitals Monitor</div>
+                <table style="width: 100%; border-collapse: collapse;">
+                  <thead>
+                    <tr style="border-bottom: 1px solid var(--line);">
+                      <th style="padding: 12px; text-align: left; color: var(--muted); font-size: 13px; font-weight: 500;">Metric</th>
+                      <th style="padding: 12px; text-align: left; color: var(--muted); font-size: 13px; font-weight: 500;">Current</th>
+                      <th style="padding: 12px; text-align: left; color: var(--muted); font-size: 13px; font-weight: 500;">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td style="padding: 12px;">Heart Rate</td>
+                      <td style="padding: 12px;">68 bpm</td>
+                      <td style="padding: 12px;"><span class="vital-status normal">Normal</span></td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 12px;">SpO₂</td>
+                      <td style="padding: 12px;">98%</td>
+                      <td style="padding: 12px;"><span class="vital-status normal">Normal</span></td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 12px;">Blood Pressure</td>
+                      <td style="padding: 12px;">138/86 mmHg</td>
+                      <td style="padding: 12px;"><span class="vital-status warning">Watch</span></td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 12px;">Temperature</td>
+                      <td style="padding: 12px;">37.1°C</td>
+                      <td style="padding: 12px;"><span class="vital-status normal">Normal</span></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div style="display: flex; gap: 12px; flex-wrap: wrap; margin-top: 20px;">
+                <button class="btn primary">Export Report</button>
+                <button style="padding: 10px 18px; border: 1px solid var(--line); background: transparent; color: var(--txt); border-radius: 10px; font-size: 14px; font-weight: 500; cursor: pointer;">Initiate Call</button>
+                <button style="padding: 10px 18px; border: none; background: var(--crit); color: white; border-radius: 10px; font-size: 14px; font-weight: 500; cursor: pointer;">Alert EMS</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderHistory() {
+      const container = document.getElementById('app-container');
+      container.innerHTML = `
+        <div class="section">
+          <h2 style="font-size: 22px; font-weight: 600; margin-bottom: 20px;">History & Reports</h2>
+          
+          <div class="card" style="margin-bottom: 20px;">
+            <div style="font-size: 16px; font-weight: 600; margin-bottom: 16px;">Recent Activity</div>
+            <div style="display: flex; flex-direction: column; gap: 12px;">
+              <div style="padding: 12px; border-left: 3px solid var(--emerald); background: rgba(63, 224, 160, 0.05);">
+                <div style="font-weight: 500;">Vitals Check Complete</div>
+                <div style="font-size: 13px; color: var(--muted); margin-top: 4px;">Today at 8:00 AM</div>
+              </div>
+              <div style="padding: 12px; border-left: 3px solid var(--blue); background: rgba(78, 141, 255, 0.05);">
+                <div style="font-weight: 500;">Report Shared with Dr. Smith</div>
+                <div style="font-size: 13px; color: var(--muted); margin-top: 4px;">Yesterday at 3:45 PM</div>
+              </div>
+              <div style="padding: 12px; border-left: 3px solid var(--warn); background: rgba(247, 184, 78, 0.05);">
+                <div style="font-weight: 500;">Elevated BP Alert Acknowledged</div>
+                <div style="font-size: 13px; color: var(--muted); margin-top: 4px;">2 days ago at 10:20 PM</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 style="font-size: 18px; font-weight: 600; margin-bottom: 16px;">Report Builder</h3>
+            
+            <div style="margin-bottom: 20px;">
+              <label style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 8px;">Select Metrics</label>
+              <select multiple style="width: 100%; padding: 12px; background: rgba(12, 17, 23, 0.6); border: 1px solid var(--line); border-radius: 10px; color: var(--txt); font-size: 14px; height: 120px;">
+                <option selected>Heart Rate</option>
+                <option selected>Blood Oxygen (SpO₂)</option>
+                <option selected>Blood Pressure</option>
+                <option>Temperature</option>
+                <option>Sleep Quality</option>
+                <option>Activity Level</option>
+              </select>
+            </div>
+
+            <div style="margin-bottom: 20px;">
+              <label style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 8px;">Time Range</label>
+              <select style="width: 100%; padding: 12px; background: rgba(12, 17, 23, 0.6); border: 1px solid var(--line); border-radius: 10px; color: var(--txt); font-size: 14px;">
+                <option>Last 24 hours</option>
+                <option selected>Last 7 days</option>
+                <option>Last 30 days</option>
+                <option>Last 90 days</option>
+                <option>Custom Range</option>
+              </select>
+            </div>
+
+            <button class="btn primary">Generate PDF Report</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSettings() {
+      const container = document.getElementById('app-container');
+      container.innerHTML = `
+        <div class="section">
+          <h2 style="font-size: 22px; font-weight: 600; margin-bottom: 20px;">Settings</h2>
+          
+          <div style="margin-bottom: 32px;">
+            <div style="font-size: 18px; font-weight: 600; margin-bottom: 16px;">Units & Display</div>
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px;">
+              <div>
+                <div style="font-size: 14px;">Temperature Unit</div>
+                <div style="font-size: 12px; color: var(--muted); margin-top: 4px;">Celsius or Fahrenheit</div>
+              </div>
+              <select style="width: 140px; padding: 12px; background: rgba(12, 17, 23, 0.6); border: 1px solid var(--line); border-radius: 10px; color: var(--txt); font-size: 14px;">
+                <option>Celsius (°C)</option>
+                <option>Fahrenheit (°F)</option>
+              </select>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;">
+              <div>
+                <div style="font-size: 14px;">Time Format</div>
+                <div style="font-size: 12px; color: var(--muted); margin-top: 4px;">12-hour or 24-hour clock</div>
+              </div>
+              <select style="width: 140px; padding: 12px; background: rgba(12, 17, 23, 0.6); border: 1px solid var(--line); border-radius: 10px; color: var(--txt); font-size: 14px;">
+                <option>12-hour</option>
+                <option>24-hour</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="margin-bottom: 32px;">
+            <div style="font-size: 18px; font-weight: 600; margin-bottom: 16px;">Data Sharing</div>
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px;">
+              <div>
+                <div style="font-size: 14px;">Share with Care Team</div>
+                <div style="font-size: 12px; color: var(--muted); margin-top: 4px;">Allow doctors to view real-time vitals</div>
+              </div>
+              <div style="width: 44px; height: 24px; background: var(--blue); border-radius: 12px; position: relative; cursor: pointer;">
+                <div style="position: absolute; width: 18px; height: 18px; border-radius: 50%; background: white; top: 3px; left: 23px;"></div>
+              </div>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;">
+              <div>
+                <div style="font-size: 14px;">Research Participation</div>
+                <div style="font-size: 12px; color: var(--muted); margin-top: 4px;">Anonymized data for medical research</div>
+              </div>
+              <div style="width: 44px; height: 24px; background: rgba(138, 162, 178, 0.3); border-radius: 12px; position: relative; cursor: pointer;">
+                <div style="position: absolute; width: 18px; height: 18px; border-radius: 50%; background: white; top: 3px; left: 3px;"></div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div style="font-size: 18px; font-weight: 600; margin-bottom: 16px;">Emergency Contacts</div>
+            <div class="card">
+              <div style="margin-bottom: 20px;">
+                <label style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 8px;">Primary Contact</label>
+                <input type="text" value="Sarah Davies (Spouse)" style="width: 100%; padding: 12px; background: rgba(12, 17, 23, 0.6); border: 1px solid var(--line); border-radius: 10px; color: var(--txt); font-size: 14px;" />
+              </div>
+              <div style="margin-bottom: 20px;">
+                <label style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 8px;">Phone Number</label>
+                <input type="tel" value="+1 (555) 123-4567" style="width: 100%; padding: 12px; background: rgba(12, 17, 23, 0.6); border: 1px solid var(--line); border-radius: 10px; color: var(--txt); font-size: 14px;" />
+              </div>
+              <div style="margin-bottom: 0;">
+                <label style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 8px;">Healthcare Provider</label>
+                <input type="text" value="Dr. Michael Smith, MD" style="width: 100%; padding: 12px; background: rgba(12, 17, 23, 0.6); border: 1px solid var(--line); border-radius: 10px; color: var(--txt); font-size: 14px;" />
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // Initialize with Overview
+    renderOverview();
+  </script>
+</body>
+</html>
